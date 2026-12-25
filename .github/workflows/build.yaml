@@ -1,0 +1,39 @@
+name: Build
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Cache toolchain
+        id: cache-toolchain
+        uses: actions/cache@v6
+        with:
+          path: toolchain
+          key: ${{ runner.os }}-toolchain
+
+      - name: Download toolchain
+        if: steps.cache-toolchain.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9/+archive/refs/heads/ndk-release-r22.tar.gz | tar -xz --one-top-level=toolchain
+          curl -fsSL https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/ndk-release-r22/clang-r399163b1.tar.gz | tar -xz --one-top-level=toolchain
+
+      - name: Build
+        run: |
+          export PATH="$GITHUB_WORKSPACE/toolchain/bin:$PATH"
+
+          make CC=clang CLANG_TRIPLE=aarch64-linux-gnu LD=ld.lld CROSS_COMPILE=aarch64-linux-android- ARCH=arm64 O=out rosemary_defconfig
+          make -j"$(nproc)" CC=clang CLANG_TRIPLE=aarch64-linux-gnu LD=ld.lld CROSS_COMPILE=aarch64-linux-android- ARCH=arm64 O=out
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: rosemary-r-kernel
+          path: out/arch/arm64/boot/Image.gz-dtb
